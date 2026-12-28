@@ -149,6 +149,7 @@ export default function CustomerOrderApp({
       )}
 
       <VariantModal
+        key={order.selectedProduct?.id}
         product={order.selectedProduct}
         onClose={order.closeProductModal}
         onConfirm={order.addToCart}

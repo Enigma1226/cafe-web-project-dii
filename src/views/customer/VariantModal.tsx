@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import type { MenuProduct } from "@/models/menuModel";
 import type { AddToCartPayload } from "@/controllers/useCustomerOrder";
 import { formatRupiah } from "@/lib/format";
@@ -11,29 +11,28 @@ type VariantModalProps = {
   onConfirm: (payload: AddToCartPayload) => void;
 };
 
+function getDefaultOptions(
+  product: MenuProduct | null
+): Record<string, string> {
+  const defaults: Record<string, string> = {};
+  for (const group of product?.variants ?? []) {
+    if (group.options.length > 0) {
+      defaults[group.name] = group.options[0].label;
+    }
+  }
+  return defaults;
+}
+
 export default function VariantModal({
   product,
   onClose,
   onConfirm,
 }: VariantModalProps) {
-  const [selectedOptions, setSelectedOptions] = useState<
-    Record<string, string>
-  >({});
+  const [selectedOptions, setSelectedOptions] = useState(() =>
+    getDefaultOptions(product)
+  );
   const [notes, setNotes] = useState("");
   const [quantity, setQuantity] = useState(1);
-
-  useEffect(() => {
-    if (!product) return;
-    const defaults: Record<string, string> = {};
-    for (const group of product.variants ?? []) {
-      if (group.options.length > 0) {
-        defaults[group.name] = group.options[0].label;
-      }
-    }
-    setSelectedOptions(defaults);
-    setNotes("");
-    setQuantity(1);
-  }, [product]);
 
   const priceDelta = useMemo(() => {
     if (!product) return 0;
