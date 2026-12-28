@@ -1,23 +1,46 @@
 "use client";
 
+import { useEffect, useState } from "react";
 import type { MenuProduct } from "@/models/menuModel";
 import {
   CATEGORY_FILTERS,
   useCustomerOrder,
 } from "@/controllers/useCustomerOrder";
+import { getApiErrorMessage, getMenuProducts } from "@/lib/cafeApi";
 import { formatRupiah } from "@/lib/format";
 import VariantModal from "./VariantModal";
 import CartCheckout from "./CartCheckout";
 
 type CustomerOrderAppProps = {
-  products: MenuProduct[];
   defaultTableId: string;
 };
 
 export default function CustomerOrderApp({
-  products,
   defaultTableId,
 }: CustomerOrderAppProps) {
+  const [products, setProducts] = useState<MenuProduct[]>([]);
+  const [isLoadingProducts, setIsLoadingProducts] = useState(true);
+  const [productsError, setProductsError] = useState<string | null>(null);
+  const [reloadAttempt, setReloadAttempt] = useState(0);
+
+  useEffect(() => {
+    let cancelled = false;
+    void getMenuProducts()
+      .then((menuProducts) => {
+        if (!cancelled) setProducts(menuProducts);
+      })
+      .catch((error: unknown) => {
+        if (!cancelled) setProductsError(getApiErrorMessage(error));
+      })
+      .finally(() => {
+        if (!cancelled) setIsLoadingProducts(false);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [reloadAttempt]);
+
   const order = useCustomerOrder(products, defaultTableId);
 
   return (
@@ -87,45 +110,75 @@ export default function CustomerOrderApp({
       )}
 
       <section className="space-y-3 p-4">
-        {order.filteredProducts.map((product) => (
-          <article
-            key={product.id}
-            className="flex gap-3 rounded-xl border border-stone-200 bg-white p-3 shadow-xs"
+        {isLoadingProducts ? (
+          <p className="py-10 text-center text-sm text-stone-500">
+            Memuat menu...
+          </p>
+        ) : productsError ? (
+          <div
+            role="alert"
+            className="rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-800"
           >
-            <div
-              className="h-20 w-20 shrink-0 animate-pulse rounded-lg bg-stone-200"
-              aria-hidden="true"
-            />
-            <div className="flex min-w-0 flex-1 flex-col justify-between">
-              <div>
-                <div className="flex items-start justify-between gap-2">
-                  <h2 className="truncate text-sm font-semibold text-stone-900">
-                    {product.name}
-                  </h2>
-                  <span className="shrink-0 rounded bg-stone-100 px-1.5 py-0.5 text-[10px] font-medium text-stone-600">
-                    {product.category}
-                  </span>
+            <p>{productsError}</p>
+            <button
+              type="button"
+              onClick={() => {
+                setProductsError(null);
+                setIsLoadingProducts(true);
+                setReloadAttempt((attempt) => attempt + 1);
+              }}
+              className="mt-3 rounded-lg bg-red-800 px-3 py-1.5 text-xs font-semibold text-white"
+            >
+              Coba lagi
+            </button>
+          </div>
+        ) : order.filteredProducts.length === 0 ? (
+          <p className="py-10 text-center text-sm text-stone-500">
+            Tidak ada produk pada kategori ini.
+          </p>
+        ) : (
+          order.filteredProducts.map((product) => (
+            <article
+              key={product.id}
+              className="flex gap-3 rounded-xl border border-stone-200 bg-white p-3 shadow-xs"
+            >
+              <div
+                className="h-20 w-20 shrink-0 animate-pulse rounded-lg bg-stone-200"
+                aria-hidden="true"
+              />
+              <div className="flex min-w-0 flex-1 flex-col justify-between">
+                <div>
+                  <div className="flex items-start justify-between gap-2">
+                    <h2 className="truncate text-sm font-semibold text-stone-900">
+                      {product.name}
+                    </h2>
+                    <span className="shrink-0 rounded bg-stone-100 px-1.5 py-0.5 text-[10px] font-medium text-stone-600">
+                      {product.category}
+                    </span>
+                  </div>
+                  {product.description && (
+                    <p className="mt-0.5 line-clamp-2 text-xs text-stone-500">
+                      {product.description}
+                    </p>
+                  )}
                 </div>
-                <p className="mt-0.5 line-clamp-2 text-xs text-stone-500">
-                  {product.description}
-                </p>
+                <div className="mt-2 flex items-center justify-between">
+                  <span className="text-sm font-bold text-stone-900">
+                    {formatRupiah(product.price)}
+                  </span>
+                  <button
+                    type="button"
+                    disabled={!product.available}
+                    onClick={() => order.openProductModal(product)}
+                    className="rounded-lg bg-stone-900 px-3 py-1.5 text-xs font-semibold text-white transition hover:bg-stone-700 disabled:opacity-40"
+                  >
+                    Pilih
+                  </button>
+                </div>
               </div>
-              <div className="mt-2 flex items-center justify-between">
-                <span className="text-sm font-bold text-stone-900">
-                  {formatRupiah(product.price)}
-                </span>
-                <button
-                  type="button"
-                  disabled={!product.available}
-                  onClick={() => order.openProductModal(product)}
-                  className="rounded-lg bg-stone-900 px-3 py-1.5 text-xs font-semibold text-white transition hover:bg-stone-700 disabled:opacity-40"
-                >
-                  Pilih
-                </button>
-              </div>
-            </div>
-          </article>
-        ))}
+            </article>
+          ))
+        )}
       </section>
 
       {order.totalItems > 0 && (
@@ -149,6 +202,7 @@ export default function CustomerOrderApp({
       )}
 
       <VariantModal
+        key={order.selectedProduct?.id}
         product={order.selectedProduct}
         onClose={order.closeProductModal}
         onConfirm={order.addToCart}
@@ -164,6 +218,7 @@ export default function CustomerOrderApp({
         customerName={order.customerName}
         paymentMethod={order.paymentMethod}
         formError={order.formError}
+        isSubmitting={order.isSubmitting}
         onClose={() => order.setIsCartOpen(false)}
         onOrderTypeChange={order.setOrderType}
         onCustomerNameChange={order.setCustomerName}
