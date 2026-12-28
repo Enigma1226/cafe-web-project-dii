@@ -1,6 +1,5 @@
 // Re-export dari model tunggal agar tidak ada duplikasi tipe data
 export {
-  ORDERS_STORAGE_KEY,
   type Order,
   type OrderItem,
   type OrderStatus,

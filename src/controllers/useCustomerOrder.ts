@@ -3,12 +3,8 @@
 import { useMemo, useState } from "react";
 import type { FormEvent } from "react";
 import type { MenuCategory, MenuProduct } from "@/models/menuModel";
-import {
-  addStoredOrder,
-  type Order,
-  type OrderType,
-  type PaymentMethod,
-} from "@/models/orderModel";
+import { createOrder, getApiErrorMessage } from "@/lib/cafeApi";
+import type { Order, OrderType, PaymentMethod } from "@/models/orderModel";
 
 export type CategoryFilter = "Semua" | MenuCategory;
 export type { OrderType, PaymentMethod };
@@ -55,6 +51,7 @@ export function useCustomerOrder(
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>("QRIS");
   const [formError, setFormError] = useState<string | null>(null);
   const [orderSuccess, setOrderSuccess] = useState<Order | null>(null);
+  const [isSubmitting, setIsSubmitting] = useState(false);
 
   const isTableReadOnly = orderType === "DINE_IN";
   const tableNumber = orderType === "DINE_IN" ? defaultTableId : "";
@@ -130,8 +127,10 @@ export function useCustomerOrder(
     );
   };
 
-  const submitOrder = (e: FormEvent) => {
+  const submitOrder = async (e: FormEvent) => {
     e.preventDefault();
+    if (isSubmitting) return;
+
     const trimmedName = customerName.trim();
     if (cart.length === 0) {
       setFormError("Keranjang masih kosong.");
@@ -142,36 +141,31 @@ export function useCustomerOrder(
       return;
     }
 
-    const orderNumber = `ORD-${Math.floor(1000 + Math.random() * 9000)}`;
-    const newOrder: Order = {
-      id: `${orderNumber}-${Date.now()}`,
-      orderNumber,
-      customerName: trimmedName,
-      orderType,
-      tableId: orderType === "DINE_IN" ? defaultTableId : null,
-      paymentMethod,
-      paymentStatus: "UNPAID",
-      status: "PENDING",
-      createdAt: new Date().toISOString(),
-      totalPrice,
-      items: cart.map((item) => ({
-        menuId: item.productId,
-        name: item.name,
-        variantSummary: item.variant || undefined,
-        note: item.notes || undefined,
-        quantity: item.quantity,
-        price: item.unitPrice,
-      })),
-    };
-
-    console.log("Order Payload:", newOrder);
-    addStoredOrder(newOrder);
-
+    setIsSubmitting(true);
     setFormError(null);
-    setOrderSuccess(newOrder);
-    setCart([]);
-    setCustomerName("");
-    setIsCartOpen(false);
+    try {
+      const newOrder = await createOrder({
+        customerName: trimmedName,
+        orderType,
+        tableId: orderType === "DINE_IN" ? defaultTableId : null,
+        paymentMethod,
+        items: cart.map((item) => ({
+          productId: item.productId,
+          variantSummary: item.variant || undefined,
+          note: item.notes || undefined,
+          quantity: item.quantity,
+        })),
+      });
+
+      setOrderSuccess(newOrder);
+      setCart([]);
+      setCustomerName("");
+      setIsCartOpen(false);
+    } catch (error) {
+      setFormError(getApiErrorMessage(error));
+    } finally {
+      setIsSubmitting(false);
+    }
   };
 
   const dismissSuccess = () => setOrderSuccess(null);
@@ -197,6 +191,7 @@ export function useCustomerOrder(
     paymentMethod,
     setPaymentMethod,
     formError,
+    isSubmitting,
     orderSuccess,
     dismissSuccess,
     addToCart,

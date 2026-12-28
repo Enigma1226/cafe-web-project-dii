@@ -18,6 +18,7 @@ type CartCheckoutProps = {
   customerName: string;
   paymentMethod: PaymentMethod;
   formError: string | null;
+  isSubmitting: boolean;
   onClose: () => void;
   onOrderTypeChange: (type: OrderType) => void;
   onCustomerNameChange: (name: string) => void;
@@ -36,6 +37,7 @@ export default function CartCheckout({
   customerName,
   paymentMethod,
   formError,
+  isSubmitting,
   onClose,
   onOrderTypeChange,
   onCustomerNameChange,
@@ -252,9 +254,10 @@ export default function CartCheckout({
               </div>
               <button
                 type="submit"
+                disabled={isSubmitting}
                 className="rounded-xl bg-stone-900 px-5 py-2.5 text-sm font-semibold text-white hover:bg-stone-800"
               >
-                Kirim Pesanan
+                {isSubmitting ? "Mengirim..." : "Kirim Pesanan"}
               </button>
             </div>
           </form>

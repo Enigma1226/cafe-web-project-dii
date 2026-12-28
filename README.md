@@ -16,6 +16,17 @@ bun dev
 
 Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
 
+## Backend API
+
+The customer menu and cashier dashboard use the Laravel API. Start the backend at
+`http://localhost:8000`, then run the frontend. The frontend defaults to
+`http://localhost:8000/api`; set `NEXT_PUBLIC_API_URL` to a different API base
+URL (including `/api`) when needed, then restart the Next.js server.
+
+The current API returns product variants as labels and calculates order totals
+from base product prices. Variant price adjustments are therefore not applied by
+this frontend integration.
+
 You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
 
 This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.

@@ -2,8 +2,11 @@
 
 import { useEffect, useState } from "react";
 import {
-  getStoredOrders,
-  saveAllOrders,
+  getApiErrorMessage,
+  getOrders,
+  updateOrder,
+} from "@/lib/cafeApi";
+import {
   type Order,
   type OrderStatus,
 } from "@/models/orderModel";
@@ -31,29 +34,65 @@ export default function CashierDashboard() {
   const [orders, setOrders] = useState<Order[]>([]);
   const [filterStatus, setFilterStatus] = useState<FilterStatus>("ALL");
   const [receiptOrder, setReceiptOrder] = useState<Order | null>(null);
+  const [isLoading, setIsLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [actionError, setActionError] = useState<string | null>(null);
+  const [updatingOrderId, setUpdatingOrderId] = useState<string | null>(null);
 
   useEffect(() => {
-    const loadOrders = () => setOrders(getStoredOrders());
-    loadOrders();
+    let cancelled = false;
+    let timeoutId: number;
 
-    window.addEventListener("storage", loadOrders);
-    return () => window.removeEventListener("storage", loadOrders);
+    const loadOrders = async () => {
+      try {
+        const latestOrders = await getOrders();
+        if (!cancelled) {
+          setOrders(latestOrders);
+          setLoadError(null);
+        }
+      } catch (error) {
+        if (!cancelled) setLoadError(getApiErrorMessage(error));
+      } finally {
+        if (!cancelled) {
+          setIsLoading(false);
+          timeoutId = window.setTimeout(() => void loadOrders(), 5000);
+        }
+      }
+    };
+
+    void loadOrders();
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timeoutId);
+    };
   }, []);
 
+  const updateOrderOnServer = async (
+    orderId: string,
+    updates: { paymentStatus?: "PAID"; status?: OrderStatus }
+  ) => {
+    setActionError(null);
+    setUpdatingOrderId(orderId);
+    try {
+      const updatedOrder = await updateOrder(orderId, updates);
+      setOrders((currentOrders) =>
+        currentOrders.map((order) =>
+          order.id === updatedOrder.id ? updatedOrder : order
+        )
+      );
+    } catch (error) {
+      setActionError(getApiErrorMessage(error));
+    } finally {
+      setUpdatingOrderId(null);
+    }
+  };
+
   const markAsPaid = (orderId: string) => {
-    const updated: Order[] = orders.map((o) =>
-      o.id === orderId ? { ...o, paymentStatus: "PAID" } : o
-    );
-    setOrders(updated);
-    saveAllOrders(updated);
+    void updateOrderOnServer(orderId, { paymentStatus: "PAID" });
   };
 
   const updateOrderStatus = (orderId: string, newStatus: OrderStatus) => {
-    const updated: Order[] = orders.map((o) =>
-      o.id === orderId ? { ...o, status: newStatus } : o
-    );
-    setOrders(updated);
-    saveAllOrders(updated);
+    void updateOrderOnServer(orderId, { status: newStatus });
   };
 
   const handlePrint = (order: Order) => {
@@ -88,11 +127,34 @@ export default function CashierDashboard() {
           ))}
         </div>
 
-        {filteredOrders.length === 0 ? (
+        {loadError && (
+          <p
+            role="alert"
+            className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-800"
+          >
+            Gagal memuat pesanan dari API: {loadError}
+          </p>
+        )}
+        {actionError && (
+          <p
+            role="alert"
+            className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-800"
+          >
+            Gagal memperbarui pesanan: {actionError}
+          </p>
+        )}
+
+        {isLoading ? (
+          <p className="py-12 text-center text-gray-500">
+            Memuat pesanan...
+          </p>
+        ) : filteredOrders.length === 0 ? (
+          loadError && orders.length === 0 ? null : (
           <div className="rounded-xl border border-dashed bg-white py-12 text-center text-gray-500">
             Belum ada pesanan masuk. Silakan coba pesan dari halaman menu
             pelanggan.
           </div>
+          )
         ) : (
           <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
             {filteredOrders.map((order) => (
@@ -177,9 +239,12 @@ export default function CashierDashboard() {
                     <button
                       type="button"
                       onClick={() => markAsPaid(order.id)}
+                      disabled={updatingOrderId !== null}
                       className="w-full rounded-lg bg-green-600 py-2 text-xs font-bold text-white hover:bg-green-700"
                     >
-                      Terima Pembayaran (Lunas)
+                      {updatingOrderId === order.id
+                        ? "Memperbarui..."
+                        : "Terima Pembayaran (Lunas)"}
                     </button>
                   )}
 
@@ -188,6 +253,7 @@ export default function CashierDashboard() {
                       <button
                         type="button"
                         onClick={() => updateOrderStatus(order.id, "PREPARING")}
+                        disabled={updatingOrderId !== null}
                         className="flex-1 rounded-lg bg-blue-600 py-2 text-xs font-semibold text-white"
                       >
                         Proses Pesanan
@@ -197,6 +263,7 @@ export default function CashierDashboard() {
                       <button
                         type="button"
                         onClick={() => updateOrderStatus(order.id, "COMPLETED")}
+                        disabled={updatingOrderId !== null}
                         className="flex-1 rounded-lg bg-zinc-900 py-2 text-xs font-semibold text-white"
                       >
                         Tandai Selesai

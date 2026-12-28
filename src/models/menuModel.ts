@@ -15,7 +15,7 @@ export type MenuProduct = {
   name: string;
   category: MenuCategory;
   price: number;
-  description: string;
+  description?: string;
   available: boolean;
   /** Opsional: path/URL gambar produk, akan diisi nanti */
   imageUrl?: string;
